@@ -21,6 +21,13 @@ import sys
 from typing import Optional
 import urllib.request
 
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GridSearchCV
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.pipeline import Pipeline
+from sklearn.svm import LinearSVC
+
 import numpy as np
 import numpy.typing as npt
 
@@ -63,7 +70,43 @@ def main(args: argparse.Namespace) -> Optional[npt.ArrayLike]:
         train = Dataset()
 
         # TODO: Train a model on the given dataset and store it in `model`.
-        model = ...
+        pipeline = Pipeline([
+            ("tfidf", TfidfVectorizer(sublinear_tf=True, token_pattern=r"\S+")),
+            ("clf", MultinomialNB()),
+        ])
+
+        param_grid = [
+            {
+                "tfidf__analyzer": ["word"],
+                "tfidf__ngram_range": [(1, 2), (1, 3)],
+                "clf": [MultinomialNB()],
+                "clf__alpha": [0.1, 0.25, 0.5, 1.0],
+            },
+            {
+                "tfidf__analyzer": ["word"],
+                "tfidf__ngram_range": [(1, 2), (1, 3)],
+                "clf": [LogisticRegression(max_iter=1000, random_state=args.seed), LinearSVC(dual=False, random_state=args.seed)],
+                "clf__C": [0.25, 0.5, 1.0, 2.0],
+            },
+            {
+                "tfidf__analyzer": ["char_wb"],
+                "tfidf__ngram_range": [(3, 5), (3, 6)],
+                "clf": [MultinomialNB(), LinearSVC(dual=False, random_state=args.seed)],
+            },
+        ]
+
+        grid_search = GridSearchCV(
+            estimator=pipeline,
+            param_grid=param_grid,
+            cv=5,
+            scoring="accuracy",
+            n_jobs=-1,
+            verbose=2,
+        )
+
+        grid_search.fit(train.data, train.target)
+
+        model = grid_search.best_estimator_
 
         # Serialize the model.
         with lzma.open(args.model_path, "wb") as model_file:
@@ -78,7 +121,7 @@ def main(args: argparse.Namespace) -> Optional[npt.ArrayLike]:
 
         # TODO: Generate `predictions` with the test set predictions, either
         # as a Python list or a NumPy array.
-        predictions = ...
+        predictions = model.predict(test.data)
 
         return predictions
 
