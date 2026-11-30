@@ -60,19 +60,27 @@ def main(args: argparse.Namespace) -> tuple[float, float]:
     # - TP, FP, FN counts of the predicted edits.
     human_ratings, predictions = [], []
     generator = np.random.RandomState(args.seed)
+
     for _ in range(args.bootstrap_samples):
         # Bootstrap sample of the dataset.
         sentences = generator.choice(data.sentences, size=len(data.sentences), replace=True)
 
         # TODO: Append the average of human ratings of `sentences` to `human_ratings`.
-        human_ratings.append(...)
+        human_ratings.append(np.mean([s.human_rating for s in sentences]))
 
         # TODO: Compute TP, FP, FN counts of predicted edits in `sentences`
         # and append them to `predictions`.
-        predictions.append(...)
+
+        tp = sum([s.predicted_correct for s in sentences])
+        fp = sum([s.predicted_edits - s.predicted_correct for s in sentences])
+        fn = sum([s.gold_edits - s.predicted_correct for s in sentences])
+
+        predictions.append((tp, fp, fn))
 
     # Compute Pearson correlation between F_beta score and human ratings
     # for betas between 0 and 2.
+    hr_mean = np.mean(human_ratings)
+
     betas, correlations = [], []
     for beta in np.linspace(0, 2, 201):
         betas.append(beta)
@@ -81,7 +89,28 @@ def main(args: argparse.Namespace) -> tuple[float, float]:
         # the counts in `predictions` and then manually compute the Pearson
         # correlation between the computed scores and `human_ratings`. Append
         # the result to `correlations`.
-        correlations.append(...)
+
+        f_betas = []
+
+        for p in predictions:
+            tp = p[0]
+            fp = p[1]
+            fn = p[2]
+
+            f_beta_denom = (1 + np.pow(beta, 2)) * tp + np.pow(beta, 2) * fn + fp
+            f_beta = (1 + np.pow(beta, 2)) * tp  / f_beta_denom
+            f_betas.append(f_beta)
+
+        fb_mean = np.mean(f_betas)
+
+        x_diff = f_betas - fb_mean
+        y_diff = human_ratings - hr_mean
+        numerator = x_diff @ y_diff
+        denom = np.sqrt(x_diff @ x_diff) * np.sqrt(y_diff @ y_diff)
+        
+        cor = numerator / denom
+
+        correlations.append(cor)
 
     if args.plot:
         import matplotlib.pyplot as plt
@@ -92,7 +121,8 @@ def main(args: argparse.Namespace) -> tuple[float, float]:
 
     # TODO: Assign the highest correlation to `best_correlation` and
     # store corresponding beta to `best_beta`.
-    best_beta, best_correlation = ...
+    best_beta = betas[np.argmax(correlations)]
+    best_correlation = max(correlations)
 
     return best_beta, best_correlation
 
