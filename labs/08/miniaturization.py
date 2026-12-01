@@ -23,6 +23,8 @@ import urllib.request
 
 import numpy as np
 import numpy.typing as npt
+import sklearn
+import sklearn.model_selection
 import sklearn.neural_network
 
 parser = argparse.ArgumentParser()
@@ -91,7 +93,15 @@ def main(args: argparse.Namespace) -> Optional[npt.ArrayLike]:
         train = Dataset()
 
         # TODO: Train a model on the given dataset and store it in `model`.
-        model = ...
+        x_train, x_test, y_train, y_test = sklearn.model_selection.train_test_split(train.data, train.target, test_size=0.25, random_state=args.seed)
+
+        if not args.recodex:
+            np.savez("mnist.dev.npz", data=x_test, target=y_test)
+
+        mlp = sklearn.neural_network.MLPClassifier(verbose=True, random_state=args.seed)
+        mlp.fit(x_train, y_train)
+
+        model = mlp
 
         # If you trained one or more MLPs, you can use the following code
         # to compress it significantly (approximately 12 times). The snippet
@@ -112,7 +122,11 @@ def main(args: argparse.Namespace) -> Optional[npt.ArrayLike]:
             model = pickle.load(model_file)
 
         # TODO: Generate `predictions` with the test set predictions.
-        predictions = ...
+        predictions = model.predict(test.data)
+
+        if not args.recodex and hasattr(test, "target"):
+            accuracy = np.mean(predictions == test.target) * 100
+            print(f"Accuracy: {accuracy:.2f}%", file=sys.stderr)
 
         return predictions
 
