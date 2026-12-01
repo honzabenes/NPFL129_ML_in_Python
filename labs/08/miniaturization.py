@@ -23,9 +23,13 @@ import urllib.request
 
 import numpy as np
 import numpy.typing as npt
+
 import sklearn
 import sklearn.model_selection
 import sklearn.neural_network
+
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
+from sklearn.pipeline import Pipeline
 
 parser = argparse.ArgumentParser()
 # These arguments will be set appropriately by ReCodEx, even if you change them.
@@ -98,17 +102,27 @@ def main(args: argparse.Namespace) -> Optional[npt.ArrayLike]:
         if not args.recodex:
             np.savez("mnist.dev.npz", data=x_test, target=y_test)
 
-        mlp = sklearn.neural_network.MLPClassifier(verbose=True, random_state=args.seed)
-        mlp.fit(x_train, y_train)
+        pipeline = Pipeline([
+            ('scaler', MinMaxScaler()),
+            ('mlp', sklearn.neural_network.MLPClassifier(verbose=True, random_state=args.seed))
+        ])
 
-        model = mlp
+        pipeline.fit(x_train, y_train)
 
         # If you trained one or more MLPs, you can use the following code
         # to compress it significantly (approximately 12 times). The snippet
         # assumes the trained MLP is in the `mlp` variable.
-        #   mlp._optimizer = mlp._best_coefs = mlp._best_intercepts = None
-        #   for i in range(len(mlp.coefs_)): mlp.coefs_[i] = mlp.coefs_[i].astype(np.float16)
-        #   for i in range(len(mlp.intercepts_)): mlp.intercepts_[i] = mlp.intercepts_[i].astype(np.float16)
+        mlp = pipeline.named_steps['mlp']
+        
+        mlp._optimizer = mlp._best_coefs = mlp._best_intercepts = None
+
+        for i in range(len(mlp.coefs_)):
+            mlp.coefs_[i] = mlp.coefs_[i].astype(np.float16)
+
+        for i in range(len(mlp.intercepts_)):
+            mlp.intercepts_[i] = mlp.intercepts_[i].astype(np.float16)
+
+        model = pipeline
 
         # Serialize the model.
         with lzma.open(args.model_path, "wb") as model_file:
