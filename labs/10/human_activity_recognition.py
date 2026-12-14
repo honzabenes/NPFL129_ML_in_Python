@@ -25,6 +25,9 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.model_selection import GridSearchCV
+
 parser = argparse.ArgumentParser()
 # These arguments will be set appropriately by ReCodEx, even if you change them.
 parser.add_argument("--predict", default=None, type=str, help="Path to the dataset to predict")
@@ -59,7 +62,26 @@ def main(args: argparse.Namespace) -> Optional[npt.ArrayLike]:
         train = Dataset()
 
         # TODO: Train a model on the given dataset and store it in `model`.
-        model = ...
+        clf = HistGradientBoostingClassifier(early_stopping=False, random_state=args.seed)
+
+        param_grid = {
+            "max_iter": [200, 300, 500],
+            "learning_rate": [0.05, 0.1],
+            "max_leaf_nodes": [31, 63],
+        }
+
+        grid_search = GridSearchCV(
+            estimator=clf,
+            param_grid=param_grid,
+            cv=5,
+            scoring="accuracy",
+            n_jobs=-1,
+            verbose=2,
+        )
+
+        grid_search.fit(train.data, train.target)
+
+        model = grid_search.best_estimator_
 
         # Serialize the model.
         with lzma.open(args.model_path, "wb") as model_file:
@@ -74,7 +96,7 @@ def main(args: argparse.Namespace) -> Optional[npt.ArrayLike]:
 
         # TODO: Generate `predictions` with the test set predictions, either
         # as a Python list or a NumPy array.
-        predictions = ...
+        predictions = model.predict(test.data)
 
         return predictions
 
