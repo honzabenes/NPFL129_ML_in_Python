@@ -70,6 +70,8 @@ class PCATransformer(sklearn.base.TransformerMixin):
         generator = np.random.RandomState(self._seed)
 
         # TODO: Compute the data mean and store it as `self._mean`.
+        self._mean = np.mean(X, axis=0)
+        X = X - self._mean
 
         # TODO: Compute the `self._n_components` principal components
         # and store them as columns of `self._V` matrix.
@@ -80,12 +82,26 @@ class PCATransformer(sklearn.base.TransformerMixin):
             # the initial value of every eigenvector to
             #   `generator.uniform(-1, 1, size=X.shape[1])`
             # Compute the vector norms using `np.linalg.norm`.
-            raise NotImplementedError()
+            CovX = (1 / X.shape[0]) * X.T @ X
+
+            self._V = np.zeros((X.shape[1], self._n_components))
+
+            for j in range(self._n_components):
+                v = generator.uniform(-1, 1, size=X.shape[1])
+                
+                for i in range(10):
+                    v = CovX @ v
+                    norm = np.linalg.norm(v)
+                    v = v / norm
+
+                self._V[:, j] = v
+                CovX = CovX - norm * np.outer(v, v)
 
         else:
             # TODO: Use the SVD decomposition computed with `np.linalg.svd`
             # to find the principal components.
-            raise NotImplementedError()
+            (U, S, Vh) = np.linalg.svd(X, full_matrices=False)
+            self._V = Vh[:self._n_components].T
 
         # We round the principal components to avoid rounding errors during
         # ReCodEx evaluation.
@@ -95,7 +111,8 @@ class PCATransformer(sklearn.base.TransformerMixin):
 
     def transform(self, X):
         # TODO: Transform the given `X` using the precomputed `self._mean` and `self._V`.
-        raise NotImplementedError()
+        X = X - self._mean
+        return X @ self._V
 
 
 def main(args: argparse.Namespace) -> float:

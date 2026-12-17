@@ -22,6 +22,11 @@ from typing import Optional
 import numpy as np
 import numpy.typing as npt
 
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.model_selection import GridSearchCV
+from sklearn.pipeline import FeatureUnion, Pipeline
+from sklearn.svm import LinearSVC
+
 parser = argparse.ArgumentParser()
 # These arguments will be set appropriately by ReCodEx, even if you change them.
 parser.add_argument("--predict", default=None, type=str, help="Path to the dataset to predict")
@@ -57,7 +62,36 @@ def main(args: argparse.Namespace) -> Optional[npt.ArrayLike]:
         train = Dataset()
 
         # TODO: Train a model on the given dataset and store it in `model`.
-        model = ...
+        pipeline = Pipeline([
+            ("features", FeatureUnion([
+                ("word", TfidfVectorizer(analyzer="word", ngram_range=(1, 3), sublinear_tf=True, min_df=5, dtype=np.float32)),
+                ("char", TfidfVectorizer(analyzer="char", ngram_range=(3, 5), sublinear_tf=True, min_df=10, dtype=np.float32)),
+            ])),
+            ("clf", LinearSVC(random_state=args.seed)),
+        ])
+
+        param_grid = {
+            "features__word__ngram_range": [(1, 2), (1, 3)],
+            "clf__C": [0.25, 0.5, 1.0, 2.0],
+        }
+
+        grid_search = GridSearchCV(
+            estimator=pipeline,
+            param_grid=param_grid,
+            cv=5,
+            scoring="accuracy",
+            n_jobs=-1,
+            verbose=2,
+        )
+
+        grid_search.fit(train.data, train.target)
+
+        model = grid_search.best_estimator_
+
+        for _, vectorizer in model.named_steps["features"].transformer_list:
+            vectorizer.stop_words_ = None
+        model.named_steps["clf"].coef_ = model.named_steps["clf"].coef_.astype(np.float16).astype(np.float32)
+        model.named_steps["clf"].intercept_ = model.named_steps["clf"].intercept_.astype(np.float32)
 
         # Serialize the model.
         with lzma.open(args.model_path, "wb") as model_file:
@@ -72,7 +106,7 @@ def main(args: argparse.Namespace) -> Optional[npt.ArrayLike]:
 
         # TODO: Generate `predictions` with the test set predictions, either
         # as a Python list or a NumPy array.
-        predictions = ...
+        predictions = model.predict(test.data)
 
         return predictions
 

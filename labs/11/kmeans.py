@@ -65,6 +65,29 @@ def main(args: argparse.Namespace) -> np.ndarray:
     #   the square of their distances to their closest cluster using
     #     generator.choice(unused_points_indices, p=square_distances / np.sum(square_distances))
     #   Use the `np.linalg.norm` to measure the distances.
+    if args.init == "random":
+        center_idcs = generator.choice(len(data), size=args.clusters, replace=False)
+        centers = data[center_idcs]
+        clusters = np.zeros(data.shape[0], dtype=int)
+
+    elif args.init == "kmeans++":
+        center_idcs = [generator.randint(len(data))]
+        for _ in range(args.clusters - 1):
+            unused_points_indices = np.setdiff1d(np.arange(len(data)), center_idcs, assume_unique=True)
+            
+            distances = np.linalg.norm(
+                data[unused_points_indices, None, :] - data[None, center_idcs, :],
+                axis=-1
+            )
+            square_distances = np.min(distances, axis=1) ** 2
+            
+            next_center = generator.choice(
+                unused_points_indices,
+                p=square_distances / np.sum(square_distances)
+            )
+            center_idcs.append(next_center)
+            
+        centers = data[center_idcs]
 
     if args.plot:
         plot(args, 0, data, centers, clusters=None)
@@ -73,6 +96,12 @@ def main(args: argparse.Namespace) -> np.ndarray:
     for iteration in range(args.iterations):
         # TODO: Perform a single iteration of the K-Means algorithm, storing
         # zero-based cluster assignment to `clusters`.
+        norms = np.linalg.norm(data[:, None, :] - centers[None, :, :], axis=2)
+        clusters = np.argmin(norms, axis=1)
+
+        for k in range(args.clusters):
+            samples = data[clusters == k]
+            centers[k] = np.mean(samples, axis=0)
 
         if args.plot:
             plot(args, 1 + iteration, data, centers, clusters)
