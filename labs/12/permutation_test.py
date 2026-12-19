@@ -76,9 +76,9 @@ def main(args: argparse.Namespace) -> float:
     for i in range(args.random_samples):
         assignments = generator.choice(2, size=len(test_data), replace=True)
 
-        prediction = [pred1[i] if assignments[i] == 0 else pred2[i] for i in range(len(assignments))]
+        prediction = np.where(assignments == 0, pred1, pred2)
     
-        scores[i] = 100 * np.mean(prediction == test_target[assignments])
+        scores[i] = 100 * np.mean(prediction == test_target)
 
     # TODO: Store the performance of the `models[1]` as percents in the `second_model`.
     second_model = 100 * np.mean(pred2 == test_target)
